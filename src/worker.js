@@ -5,6 +5,8 @@
  * Bindings: DB (D1), PRINTS (KV), ASSETS (telas). Segredos: OPENROUTER_API_KEY, BOOTSTRAP_TOKEN.
  * ===================================================================== */
 
+import { registrarMigracao, SQL_TABELA as SQL_MIGRACAO } from './migracao.js';
+
 const DOMINIO = '@vitru.com.br';
 const SESSAO_HORAS = 12;
 const CONVITE_HORAS = 48;
@@ -75,6 +77,7 @@ async function garantirEsquema(env) {
   for (const [nome, tipo] of COLUNAS_NOVAS) {
     if (!tem.has(nome)) await env.DB.prepare(`ALTER TABLE evaluations ADD COLUMN ${nome} ${tipo}`).run();
   }
+  await env.DB.prepare(SQL_MIGRACAO).run(); // indicadores da migracao Sydle (migracao.js)
   esquemaOk = true;
 }
 
@@ -878,6 +881,9 @@ rota('GET', '/api/reports/filters', 'admin', async (c) => {
   const a = await c.env.DB.prepare("SELECT DISTINCT COALESCE(NULLIF(area,''),'Não informada') AS area FROM evaluations ORDER BY 1").all();
   return json({ processos: p.results.map((x) => x.process_name), analistas: u.results, manuais: m.results.map((x) => x.manual_version), areas: a.results.map((x) => x.area) });
 });
+
+// ---- indicadores da migracao Sydle (robo do Lovable) ----
+registrarMigracao(rota, { json, HttpError });
 
 // ---- uso e backup (admin) ----
 rota('GET', '/api/admin/usage', 'admin', async (c) => {

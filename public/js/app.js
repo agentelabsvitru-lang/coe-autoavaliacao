@@ -205,7 +205,7 @@
       (admin ? '<span class="nav-title sep">Administração CoE</span>' +
         item('#/admin/avaliacoes', 'Avaliações recebidas' + (me.pendentesCoe ? ' <span class="badge">' + me.pendentesCoe + '</span>' : '')) +
         item('#/admin/padroes', 'Padrões do manual') + item('#/admin/orientacoes', 'Orientações à IA') +
-        item('#/admin/conferencias', 'Conferências automáticas') + item('#/admin/relatorios', 'Relatórios') + item('#/admin/uso', 'IA, uso e limites') : '') +
+        item('#/admin/conferencias', 'Conferências automáticas') + item('#/admin/relatorios', 'Relatórios') + item('#/admin/migracao', 'Migração Sydle') + item('#/admin/uso', 'IA, uso e limites') : '') +
       '</nav><div class="side-foot">' +
       '<div class="quota"><small>Análises com IA hoje</small><b>' + (lim.ativo ? u.meu + ' de ' + lim.porAnalista + ' usadas' : u.meu + ' (sem limite)') + '</b>' +
       (lim.ativo ? '<div class="bar"><i style="width:' + pct + '%"></i></div>' : '') + '<small>Renova à meia-noite</small></div>' +
@@ -230,7 +230,7 @@
     [/^#\/login$/, viewLogin, null], [/^#\/setup$/, viewSetup, null], [/^#\/convite\/(.+)$/, viewConvite, null],
     [/^#\/nova$/, viewNova, 'user'], [/^#\/historico$/, viewHistorico, 'user'], [/^#\/resultado\/(\d+)$/, viewResultado, 'user'],
     [/^#\/admin\/padroes$/, viewPadroes, 'admin'], [/^#\/admin\/revisao$/, viewRevisao, 'admin'], [/^#\/admin\/conferencias$/, viewConferencias, 'admin'],
-    [/^#\/admin\/relatorios$/, viewRelatorios, 'admin'], [/^#\/admin\/uso$/, viewUso, 'admin'],
+    [/^#\/admin\/relatorios$/, viewRelatorios, 'admin'], [/^#\/admin\/migracao$/, viewMigracao, 'admin'], [/^#\/admin\/uso$/, viewUso, 'admin'],
     [/^#\/admin\/avaliacoes$/, viewAvaliacoes, 'admin'], [/^#\/admin\/orientacoes$/, viewOrientacoes, 'admin']
   ];
   async function render() {
@@ -1040,6 +1040,54 @@
       });
       try { await api('/api/checks', { method: 'PUT', body: { checks: out } }); toast('Conferências salvas.'); } catch (e) { toast(e.message); }
     });
+  }
+
+  /* ------------------------------ admin: migracao Sydle ------------------------------ */
+  // Indicadores da migracao, enviados 1x por dia pelo robo que exporta o Excel do Lovable (so numeros).
+  function barrasMig(mapa, cor) {
+    var pares = Object.keys(mapa).map(function (k) { return [k, mapa[k]]; }).sort(function (x, y) { return y[1] - x[1]; });
+    var max = Math.max.apply(null, [1].concat(pares.map(function (p) { return p[1]; })));
+    return pares.map(function (p) {
+      return '<div style="display:grid;grid-template-columns:minmax(120px,42%) 1fr 36px;gap:8px;align-items:center;font-size:13px">' +
+        '<span>' + h(p[0]) + '</span><div class="bar"><i style="width:' + Math.round(100 * p[1] / max) + '%;background:' + cor + '"></i></div>' +
+        '<b style="text-align:right">' + p[1] + '</b></div>';
+    }).join('');
+  }
+  function evolucaoMig(dias) {
+    var pts = dias.slice().reverse();
+    if (pts.length < 2) return '<p class="small muted">A linha aparece a partir do segundo dia de envio.</p>';
+    var L = 600, A = 160, m = 28;
+    function x(i) { return m + i * (L - 2 * m) / (pts.length - 1); }
+    function y(v) { return A - m - v * (A - 2 * m) / 100; }
+    var ult = pts[pts.length - 1];
+    return '<svg viewBox="0 0 ' + L + ' ' + A + '" role="img" aria-label="% migrado de ' + pts[0].pct_migrados + '% para ' + ult.pct_migrados + '%">' +
+      '<polyline fill="none" stroke="var(--accent)" stroke-width="2.5" points="' + pts.map(function (p, i) { return x(i) + ',' + y(p.pct_migrados); }).join(' ') + '"/>' +
+      '<text x="' + x(0) + '" y="' + (y(pts[0].pct_migrados) - 8) + '" font-size="11" fill="currentColor">' + h(dataBR(pts[0].dia + 'T12:00:00Z')) + ': ' + pts[0].pct_migrados + '%</text>' +
+      '<text x="' + x(pts.length - 1) + '" y="' + (y(ult.pct_migrados) - 8) + '" font-size="11" fill="currentColor" text-anchor="end">' + h(dataBR(ult.dia + 'T12:00:00Z')) + ': ' + ult.pct_migrados + '%</text></svg>';
+  }
+  function ondasMig(lista) {
+    var ondas = [], etapas = [], q = {};
+    lista.forEach(function (i) { if (ondas.indexOf(i.onda) < 0) ondas.push(i.onda); if (etapas.indexOf(i.etapa) < 0) etapas.push(i.etapa); q[i.etapa + '|' + i.onda] = i.qtd; });
+    ondas.sort(function (a, b) { return a.localeCompare(b, 'pt-BR', { numeric: true }); }); etapas.sort();
+    return '<table class="tbl"><thead><tr><th>Etapa</th>' + ondas.map(function (o) { return '<th>' + h(o) + '</th>'; }).join('') + '</tr></thead><tbody>' +
+      etapas.map(function (e) { return '<tr><td>' + h(e) + '</td>' + ondas.map(function (o) { return '<td>' + (q[e + '|' + o] || '') + '</td>'; }).join('') + '</tr>'; }).join('') + '</tbody></table>';
+  }
+  async function viewMigracao() {
+    var dias = (await api('/api/migracao/contagens?dias=60')).dias;
+    var c = dias[0];
+    function tile(t, v, s, cor) { return '<div class="tile"><span>' + t + '</span><b' + (cor ? ' style="color:' + cor + '"' : '') + '>' + v + '</b>' + (s ? '<small>' + s + '</small>' : '') + '</div>'; }
+    $app.innerHTML = layout('#/admin/migracao',
+      '<div class="head"><div><h1>Migração Sydle</h1><p class="lead">' + (c
+        ? 'Dados do Lovable de ' + h(dataBR(c.dia + 'T12:00:00Z')) + ', atualizados uma vez por dia. ' + c.total + ' processos cadastrados, ' + c.cancelados + ' cancelados.'
+        : 'Ainda não chegou nenhum envio do robô.') + '</p></div></div>' +
+      (c ? '<div class="grid g4">' + tile('Processos no escopo', c.escopo) + tile('Migrados', c.migrados, c.pct_migrados + '% do escopo') +
+        tile('A migrar', c.a_migrar) + tile('Impedidos', c.impedidos, '', 'var(--bad)') + '</div>' +
+        '<div class="grid g2"><section class="card"><h2>Evolução do % migrado</h2>' + evolucaoMig(dias) + '</section>' +
+        '<section class="card"><h2>Concluídos no prazo</h2><p class="lead">' + c.prazo.no_prazo + ' de ' + c.prazo.com_prevista_e_real + '</p><p class="small muted">Entre os processos com data prevista e data real (' + c.prazo.com_data_prevista + ' têm data prevista).</p></section>' +
+        '<section class="card"><h2>Processos por etapa</h2>' + barrasMig(c.por_etapa, 'var(--accent)') + '</section>' +
+        '<section class="card"><h2>Impedidos por área</h2>' + barrasMig(c.impedidos_por_area, 'var(--bad)') + '</section></div>' +
+        '<section class="card flush"><div class="card-head"><h2>Etapa por onda</h2></div><div class="tbl-wrap">' + ondasMig(c.por_etapa_e_onda) + '</div></section>' : ''));
+    bindLayout();
   }
 
   /* ------------------------------ admin: relatorios ------------------------------ */
