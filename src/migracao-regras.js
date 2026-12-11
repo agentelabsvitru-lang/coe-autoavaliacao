@@ -1,14 +1,17 @@
 // Regras da rota que recebe as contagens do robô do Lovable no Labs (protótipo, 11/12/2026).
 // Funções puras, sem Cloudflare: testadas em ../tests/regras.test.mjs.
 //
-// O Labs guarda SÓ números (decisão de 09/12): o Excel do Lovable tem nome e e-mail dos pontos focais, então a rota
-// recusa qualquer campo fora da lista abaixo e qualquer texto com cara de e-mail.
+// O Labs guarda números e, desde 11/12/2026 (liberado pelo André), o nome de cada processo com o AS-IS (`as_is`), para a
+// simplificação. Nada de pessoa: o Excel do Lovable tem nome e e-mail dos pontos focais, então a rota recusa qualquer
+// campo fora da lista abaixo e qualquer texto com cara de e-mail.
 
 const INTEIROS = ['total', 'cancelados', 'escopo', 'migrados', 'a_migrar', 'pct_migrados', 'impedidos'];
 const MAPAS = ['por_etapa', 'impedidos_por_area', 'impedidos_por_onda'];
 const PRAZO = ['com_data_prevista', 'com_prevista_e_real', 'no_prazo'];
 const PERMITIDOS = new Set([...INTEIROS, ...MAPAS, 'por_etapa_e_onda', 'prazo']);
-export const TAMANHO_MAXIMO = 64 * 1024; // bytes do corpo; a exportação de 11/12 dá ~4 KB
+const OPCIONAIS = new Set(['as_is']);
+const MAX_AS_IS = 3000;
+export const TAMANHO_MAXIMO = 256 * 1024; // bytes do corpo; a exportação de 11/12 dá ~25 KB com o as_is
 
 const inteiro = (v) => Number.isInteger(v) && v >= 0 && v <= 1_000_000;
 // Rótulo = nome de etapa, onda ou área. Nunca nome de pessoa nem e-mail (não há como provar o primeiro; o segundo sim).
@@ -19,6 +22,18 @@ function validarMapa(nome, mapa, erros) {
   for (const [k, v] of Object.entries(mapa)) {
     if (!rotuloOk(k)) erros.push(`${nome}: rótulo inválido`);
     if (!inteiro(v)) erros.push(`${nome}.${k}: precisa ser inteiro >= 0`);
+  }
+}
+
+function validarAsIs(lista, erros) {
+  if (!Array.isArray(lista) || lista.length > MAX_AS_IS) return erros.push(`as_is: precisa ser uma lista de até ${MAX_AS_IS}`);
+  for (const item of lista) {
+    const chaves = Object.keys(item || {}).sort().join(',');
+    const nomeOk = typeof item?.processo === 'string' && item.processo.length > 0 && item.processo.length <= 200 && !item.processo.includes('@');
+    if (chaves !== 'humanas,processo,scripts' || !nomeOk || !inteiro(item.humanas) || !inteiro(item.scripts)) {
+      erros.push('as_is: cada item é {processo, humanas, scripts}, sem e-mail');
+      return;
+    }
   }
 }
 
@@ -37,7 +52,8 @@ function validarEtapaOnda(lista, erros) {
 export function validarContagens(c) {
   const erros = [];
   if (!c || typeof c !== 'object' || Array.isArray(c)) return { ok: false, erros: ['corpo precisa ser um objeto'] };
-  for (const k of Object.keys(c)) if (!PERMITIDOS.has(k)) erros.push(`campo não permitido: ${k}`);
+  for (const k of Object.keys(c)) if (!PERMITIDOS.has(k) && !OPCIONAIS.has(k)) erros.push(`campo não permitido: ${k}`);
+  if (c.as_is !== undefined) validarAsIs(c.as_is, erros);
   for (const k of INTEIROS) if (!inteiro(c[k])) erros.push(`${k}: precisa ser inteiro >= 0`);
   for (const k of MAPAS) validarMapa(k, c[k], erros);
   validarEtapaOnda(c.por_etapa_e_onda, erros);
@@ -51,6 +67,7 @@ export function validarContagens(c) {
   }
   if (erros.length) return { ok: false, erros };
   const dados = Object.fromEntries([...PERMITIDOS].map((k) => [k, c[k]]));
+  if (c.as_is !== undefined) dados.as_is = c.as_is;
   return { ok: true, erros: [], dados };
 }
 

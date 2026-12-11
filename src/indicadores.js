@@ -8,11 +8,14 @@
 const DECIDIDO = ['aprovado', 'aprovado_ressalva', 'devolvido'];
 const APROVADO = ['aprovado', 'aprovado_ressalva'];
 const pct = (a, b) => (b ? Math.round((100 * a) / b) : null);
+// Nome de processo para cruzar Lovable (AS-IS) com o Labs (TO-BE): sem acento, maiúscula nem espaço sobrando.
+export const nomeComparavel = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '')
+  .toLowerCase().replace(/\s+/g, ' ').trim();
 const chaveProc = (e) => `${String(e.process_name || '').trim().toLowerCase()}|${e.app_code || ''}`;
 const status = (e) => e.coe_status || 'rascunho';
 
 /** Governança e qualidade por analista. `avaliacoes`: linhas de evaluations com analista (nome) e summary (JSON). */
-export function indicadoresDoCoe(avaliacoes) {
+export function indicadoresDoCoe(avaliacoes, asIs = []) {
   const ordenadas = [...avaliacoes].sort((a, b) => a.id - b.id);
   const ultima = new Map();
   const enviados = new Set();
@@ -44,9 +47,21 @@ export function indicadoresDoCoe(avaliacoes) {
     .sort((x, y) => (x.pct ?? 0) - (y.pct ?? 0) || y.processos - x.processos);
   const somaProc = analistas.reduce((s, a) => s + a.processos, 0);
   const somaAprov = analistas.reduce((s, a) => s + a.aprovados, 0);
-  const comToBe = certificados.filter((e) => {
-    try { return Number.isInteger(JSON.parse(e.summary || '{}').atividades?.humanas); } catch { return false; }
-  });
+  const toBeDe = (e) => { try { return JSON.parse(e.summary || '{}').atividades || null; } catch { return null; } };
+  const comToBe = certificados.filter((e) => Number.isInteger(toBeDe(e)?.humanas));
+  // Simplificação (V3): mesmo nível de detalhe nos dois lados, atividades humanas + de script (o Lovable só tem essas).
+  const asIsPorNome = new Map(asIs.map((a) => [nomeComparavel(a.processo), a]));
+  const soma = { asIs: 0, toBe: 0, asIsHumanas: 0, toBeHumanas: 0, casados: 0 };
+  for (const e of comToBe) {
+    const a = asIsPorNome.get(nomeComparavel(e.process_name));
+    if (!a || a.humanas + a.scripts === 0) continue;
+    const t = toBeDe(e);
+    soma.casados += 1;
+    soma.asIs += a.humanas + a.scripts;
+    soma.toBe += t.humanas + (t.script || 0);
+    soma.asIsHumanas += a.humanas;
+    soma.toBeHumanas += t.humanas;
+  }
   return {
     certificadas: { certificados: certificados.length, enviados: enviados.size, pct: pct(certificados.length, enviados.size) },
     conformes: {
@@ -56,17 +71,37 @@ export function indicadoresDoCoe(avaliacoes) {
     },
     qualidade: { pct: pct(somaAprov, somaProc), processos: somaProc, analistas },
     toBe: { certificadosComContagem: comToBe.length, certificados: certificados.length },
+    simplificacao: { casados: soma.casados, pct: pct(soma.asIs - soma.toBe, soma.asIs),
+      manuais: pct(soma.asIsHumanas - soma.toBeHumanas, soma.asIsHumanas), asIs: soma.asIs, toBe: soma.toBe },
   };
 }
 
 const cartao = (frente, indicador, valor, detalhe, situacao, fonte) => ({ frente, indicador, valor, detalhe, situacao, fonte });
+const faltaCasar = (coe) => (coe.toBe.certificadosComContagem
+  ? `TO-BE em ${coe.toBe.certificadosComContagem} de ${coe.toBe.certificados} certificados, mas nenhum com o mesmo nome no Lovable`
+  : `TO-BE gravado em 0 de ${coe.toBe.certificados} certificados (vale para as autoavaliações a partir de agora)`);
+function simplificacao(coe) {
+  const s = coe.simplificacao;
+  return s.casados
+    ? cartao('Qualidade', 'Simplificação do processo', `${s.pct}%`,
+      `${s.asIs} atividades no AS-IS para ${s.toBe} no TO-BE, em ${processos(s.casados)}`, 'medido', 'Labs + Lovable')
+    : cartao('Qualidade', 'Simplificação do processo', '-', faltaCasar(coe), 'falta_dado', 'Labs + Lovable');
+}
+function manuais(coe) {
+  const s = coe.simplificacao;
+  return s.casados
+    ? cartao('Qualidade', 'Redução de atividades manuais', `${s.manuais}%`,
+      `atividades humanas, AS-IS x TO-BE, em ${processos(s.casados)}`, 'medido', 'Labs + Lovable')
+    : cartao('Qualidade', 'Redução de atividades manuais', '-', 'mesma base da simplificação, só atividades humanas', 'falta_dado', 'Labs + Lovable');
+}
+const processos = (n) => `${n} ${n === 1 ? 'processo certificado' : 'processos certificados'}`;
 const fmt = (n) => (n === null || n === undefined ? 'sem dados' : `${n}%`);
 
 /**
  * Os 11 indicadores da V3 ("Evolução do nível de automação" a Mel marcou "Não vamos utilizar"), na ordem da planilha.
  * situacao: medido | a_implementar | falta_dado | fora (depende de sistema fora do Labs e do Lovable).
  */
-export function cartoesV3(coe, migracao) {
+export function cartoesV3(coe, migracao) { // coe = indicadoresDoCoe(avaliacoes, migracao?.as_is)
   const m = migracao;
   const semMig = 'aguardando o primeiro envio do robô';
   return [
@@ -82,11 +117,8 @@ export function cartoesV3(coe, migracao) {
       m ? 'impedidos no escopo; detalhe por área e onda na tela Migração Sydle' : semMig, m ? 'medido' : 'falta_dado', 'Lovable'),
     cartao('Migração', '% de entregas no prazo por semana (GMUD)', m ? `${m.prazo.no_prazo} de ${m.prazo.com_prevista_e_real}` : '-',
       'poucos processos têm data prevista e data real no Lovable; falta preencher (ou trazer a data da GMUD)', 'falta_dado', 'Lovable'),
-    cartao('Qualidade', 'Simplificação do processo', '-',
-      `TO-BE registrado em ${coe.toBe.certificadosComContagem} de ${coe.toBe.certificados} processos certificados; falta o AS-IS por processo`,
-      'a_implementar', 'Labs + Lovable'),
-    cartao('Qualidade', 'Redução de atividades manuais', '-',
-      'mesma base da simplificação, só atividades humanas', 'a_implementar', 'Labs + Lovable'),
+    simplificacao(coe),
+    manuais(coe),
     cartao('Qualidade', 'Índice de qualidade por analista', fmt(coe.qualidade.pct),
       `aprovados na primeira validação, ${coe.qualidade.processos} processos; por analista no Painel gráfico`, 'medido', 'Labs'),
     cartao('Observabilidade', 'Incidentes e tempo de resolução', '-', 'chamados da sustentação: a definir com o Neto', 'fora', 'Sustentação'),

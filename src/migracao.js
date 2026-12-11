@@ -37,7 +37,8 @@ export function registrarMigracao(rota, { json, HttpError }) {
     const { results } = await c.env.DB.prepare(
       'SELECT dia, recebido_em, dados FROM migracao_contagens ORDER BY dia DESC LIMIT ?1',
     ).bind(dias).all();
-    return json({ dias: results.map((r) => ({ dia: r.dia, recebido_em: r.recebido_em, ...JSON.parse(r.dados) })) });
+    // o as_is (nome e AS-IS de cada processo) fica de fora da lista: só os indicadores usam
+    return json({ dias: results.map((r) => { const { as_is: _a, ...d } = JSON.parse(r.dados); return { dia: r.dia, recebido_em: r.recebido_em, ...d }; }) });
   });
 
   // Indicadores CoE (aba V3 aprovada pela Mel em 11/12): cartões consolidados, mesmas regras do Painel gráfico.
@@ -46,8 +47,9 @@ export function registrarMigracao(rota, { json, HttpError }) {
       `SELECT e.id, e.user_id, e.process_name, e.app_code, e.round, COALESCE(e.coe_status,'rascunho') AS coe_status, e.summary,
               u.name AS analista FROM evaluations e JOIN users u ON u.id = e.user_id ORDER BY e.id LIMIT 5000`).all();
     const ult = await c.env.DB.prepare('SELECT dia, dados FROM migracao_contagens ORDER BY dia DESC LIMIT 1').first();
-    const coe = indicadoresDoCoe(results);
-    const migracao = ult ? { dia: ult.dia, ...JSON.parse(ult.dados) } : null;
+    const migracao0 = ult ? JSON.parse(ult.dados) : null;
+    const coe = indicadoresDoCoe(results, (migracao0 && migracao0.as_is) || []);
+    const migracao = ult ? { dia: ult.dia, ...migracao0 } : null;
     return json({ cartoes: cartoesV3(coe, migracao), analistas: coe.qualidade.analistas, migracaoDia: migracao && migracao.dia });
   });
 }
