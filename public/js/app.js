@@ -205,7 +205,7 @@
       (admin ? '<span class="nav-title sep">Administração CoE</span>' +
         item('#/admin/avaliacoes', 'Avaliações recebidas' + (me.pendentesCoe ? ' <span class="badge">' + me.pendentesCoe + '</span>' : '')) +
         item('#/admin/padroes', 'Padrões do manual') + item('#/admin/orientacoes', 'Orientações à IA') +
-        item('#/admin/conferencias', 'Conferências automáticas') + item('#/admin/relatorios', 'Relatórios') + item('#/admin/migracao', 'Migração Sydle') + item('#/admin/uso', 'IA, uso e limites') : '') +
+        item('#/admin/conferencias', 'Conferências automáticas') + item('#/admin/indicadores', 'Indicadores CoE') + item('#/admin/relatorios', 'Relatórios') + item('#/admin/migracao', 'Migração Sydle') + item('#/admin/uso', 'IA, uso e limites') : '') +
       '</nav><div class="side-foot">' +
       '<div class="quota"><small>Análises com IA hoje</small><b>' + (lim.ativo ? u.meu + ' de ' + lim.porAnalista + ' usadas' : u.meu + ' (sem limite)') + '</b>' +
       (lim.ativo ? '<div class="bar"><i style="width:' + pct + '%"></i></div>' : '') + '<small>Renova à meia-noite</small></div>' +
@@ -230,7 +230,7 @@
     [/^#\/login$/, viewLogin, null], [/^#\/setup$/, viewSetup, null], [/^#\/convite\/(.+)$/, viewConvite, null],
     [/^#\/nova$/, viewNova, 'user'], [/^#\/historico$/, viewHistorico, 'user'], [/^#\/resultado\/(\d+)$/, viewResultado, 'user'],
     [/^#\/admin\/padroes$/, viewPadroes, 'admin'], [/^#\/admin\/revisao$/, viewRevisao, 'admin'], [/^#\/admin\/conferencias$/, viewConferencias, 'admin'],
-    [/^#\/admin\/relatorios$/, viewRelatorios, 'admin'], [/^#\/admin\/migracao$/, viewMigracao, 'admin'], [/^#\/admin\/uso$/, viewUso, 'admin'],
+    [/^#\/admin\/relatorios$/, viewRelatorios, 'admin'], [/^#\/admin\/migracao$/, viewMigracao, 'admin'], [/^#\/admin\/indicadores$/, viewIndicadores, 'admin'], [/^#\/admin\/uso$/, viewUso, 'admin'],
     [/^#\/admin\/avaliacoes$/, viewAvaliacoes, 'admin'], [/^#\/admin\/orientacoes$/, viewOrientacoes, 'admin']
   ];
   async function render() {
@@ -1040,6 +1040,28 @@
       });
       try { await api('/api/checks', { method: 'PUT', body: { checks: out } }); toast('Conferências salvas.'); } catch (e) { toast(e.message); }
     });
+  }
+
+  /* ------------------------------ admin: indicadores CoE (V3) ------------------------------ */
+  var SIT_IND = { medido: ['Medido', 'var(--ok, #2e8b6a)'], a_implementar: ['A implementar', 'var(--warn, #d9822b)'],
+    falta_dado: ['Falta dado', 'var(--warn, #d9822b)'], fora: ['Fora do Labs', 'var(--muted)'] };
+  async function viewIndicadores() {
+    var r = await api('/api/indicadores-coe');
+    var frentes = [];
+    r.cartoes.forEach(function (c) { if (frentes.indexOf(c.frente) < 0) frentes.push(c.frente); });
+    var medidos = r.cartoes.filter(function (c) { return c.situacao === 'medido'; }).length;
+    function card(c) {
+      var s = SIT_IND[c.situacao] || [c.situacao, 'var(--muted)'];
+      return '<div class="tile"><span>' + h(c.indicador) + '</span><b>' + h(c.valor) + '</b><small>' + h(c.detalhe) + '</small>' +
+        '<small style="margin-top:6px"><b style="font-size:12px;color:' + s[1] + '">' + s[0] + '</b> · ' + h(c.fonte) + '</small></div>';
+    }
+    $app.innerHTML = layout('#/admin/indicadores',
+      '<div class="head"><div><h1>Indicadores CoE</h1><p class="lead">Indicadores prioritários da V3: ' + medidos + ' de ' + r.cartoes.length +
+      ' já medidos. Detalhe da migração em <a href="#/admin/migracao">Migração Sydle</a> e das autoavaliações no Painel gráfico de <a href="#/admin/relatorios">Relatórios</a>.</p></div></div>' +
+      frentes.map(function (f) {
+        return '<section class="card"><h2>' + h(f) + '</h2><div class="grid g3">' + r.cartoes.filter(function (c) { return c.frente === f; }).map(card).join('') + '</div></section>';
+      }).join(''));
+    bindLayout();
   }
 
   /* ------------------------------ admin: migracao Sydle ------------------------------ */

@@ -6,6 +6,7 @@
  * (regras em migracao-regras.js). Uma linha por dia; reenvio do mesmo dia substitui.
  * ===================================================================== */
 import { chaveConfere, diaEmBrasilia, diaValido, TAMANHO_MAXIMO, validarContagens } from './migracao-regras.js';
+import { cartoesV3, indicadoresDoCoe } from './indicadores.js';
 
 export const SQL_TABELA = `CREATE TABLE IF NOT EXISTS migracao_contagens (
   dia TEXT PRIMARY KEY, recebido_em TEXT NOT NULL, dados TEXT NOT NULL CHECK (json_valid(dados)))`;
@@ -37,5 +38,16 @@ export function registrarMigracao(rota, { json, HttpError }) {
       'SELECT dia, recebido_em, dados FROM migracao_contagens ORDER BY dia DESC LIMIT ?1',
     ).bind(dias).all();
     return json({ dias: results.map((r) => ({ dia: r.dia, recebido_em: r.recebido_em, ...JSON.parse(r.dados) })) });
+  });
+
+  // Indicadores CoE (aba V3 aprovada pela Mel em 11/12): cartões consolidados, mesmas regras do Painel gráfico.
+  rota('GET', '/api/indicadores-coe', 'admin', async (c) => {
+    const { results } = await c.env.DB.prepare(
+      `SELECT e.id, e.user_id, e.process_name, e.app_code, e.round, COALESCE(e.coe_status,'rascunho') AS coe_status, e.summary,
+              u.name AS analista FROM evaluations e JOIN users u ON u.id = e.user_id ORDER BY e.id LIMIT 5000`).all();
+    const ult = await c.env.DB.prepare('SELECT dia, dados FROM migracao_contagens ORDER BY dia DESC LIMIT 1').first();
+    const coe = indicadoresDoCoe(results);
+    const migracao = ult ? { dia: ult.dia, ...JSON.parse(ult.dados) } : null;
+    return json({ cartoes: cartoesV3(coe, migracao), analistas: coe.qualidade.analistas, migracaoDia: migracao && migracao.dia });
   });
 }
