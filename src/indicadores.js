@@ -121,8 +121,8 @@ export function cartoesV3(coe, migracao) { // coe = indicadoresDoCoe(avaliacoes,
     manuais(coe),
     cartao('Qualidade', 'Índice de qualidade por analista', fmt(coe.qualidade.pct),
       `aprovados na primeira validação, ${coe.qualidade.processos} processos; por analista no Painel gráfico`, 'medido', 'Labs'),
-    cartao('Observabilidade', 'Incidentes e tempo de resolução', '-', 'chamados da sustentação: a definir com o Neto', 'fora', 'Sustentação'),
-    cartao('Observabilidade', 'Índice de satisfação do cliente', '-', 'pesquisa de satisfação: a definir com o Neto', 'fora', 'Sustentação'),
+    cartao('Observabilidade', 'Incidentes e tempo de resolução', '-', 'Zeev, aplicativo Fluxo Zeev - Falhas: abertura até a conclusão contra o SLA da prioridade; falta a extração', 'fora', 'Zeev'),
+    cartao('Observabilidade', 'Índice de satisfação do cliente', '-', 'Zeev, tarefa Avaliar atendimento do chamado (Demanda solucionada? e avaliação); falta a extração', 'fora', 'Zeev'),
     cartao('Observabilidade', 'Sucesso das integrações críticas', '-', 'logs das integrações: em análise com o Neto', 'fora', 'Integrações'),
   ];
 }

@@ -31,7 +31,7 @@ export function registrarMigracao(rota, { json, HttpError }) {
     return json({ ok: true, dia, escopo: dados.escopo, migrados: dados.migrados });
   });
 
-  rota('GET', '/api/migracao/contagens', 'admin', async (c) => {
+  rota('GET', '/api/migracao/contagens', 'indicadores', async (c) => {
     const pedido = Number(c.url.searchParams.get('dias') || 60);
     const dias = Number.isInteger(pedido) && pedido > 0 ? Math.min(pedido, 366) : 60;
     const { results } = await c.env.DB.prepare(
@@ -42,7 +42,7 @@ export function registrarMigracao(rota, { json, HttpError }) {
   });
 
   // Indicadores CoE (aba V3 aprovada pela Mel em 11/12): cartões consolidados, mesmas regras do Painel gráfico.
-  rota('GET', '/api/indicadores-coe', 'admin', async (c) => {
+  rota('GET', '/api/indicadores-coe', 'indicadores', async (c) => {
     const { results } = await c.env.DB.prepare(
       `SELECT e.id, e.user_id, e.process_name, e.app_code, e.round, COALESCE(e.coe_status,'rascunho') AS coe_status, e.summary,
               u.name AS analista FROM evaluations e JOIN users u ON u.id = e.user_id ORDER BY e.id LIMIT 5000`).all();

@@ -198,6 +198,7 @@
     var pct = lim.ativo && lim.porAnalista ? Math.min(100, Math.round(u.meu / lim.porAnalista * 100)) : 0;
     function item(href, txt) { return '<a href="' + href + '" class="' + (ativo === href ? 'active' : '') + '">' + txt + '</a>'; }
     var admin = me.user.role === 'admin';
+    var soIndicadores = !admin && Number(me.user.ver_indicadores) === 1; // liberado pelo admin, sem ser admin
     return '<div class="shell"><aside class="side">' +
       '<div class="brand brand-logo"><img src="/coe-logo-horizontal-negativo.svg" alt="CoE · Centro de Excelência · Governança de Processos Vitru"><small>Autoavaliação Zeev</small></div>' +
       '<nav class="nav" aria-label="Menu principal"><span class="nav-title">Analista</span>' +
@@ -206,6 +207,7 @@
         item('#/admin/avaliacoes', 'Avaliações recebidas' + (me.pendentesCoe ? ' <span class="badge">' + me.pendentesCoe + '</span>' : '')) +
         item('#/admin/padroes', 'Padrões do manual') + item('#/admin/orientacoes', 'Orientações à IA') +
         item('#/admin/conferencias', 'Conferências automáticas') + item('#/admin/indicadores', 'Indicadores CoE') + item('#/admin/relatorios', 'Relatórios') + item('#/admin/migracao', 'Migração Sydle') + item('#/admin/uso', 'IA, uso e limites') : '') +
+      (soIndicadores ? '<span class="nav-title sep">Indicadores</span>' + item('#/admin/indicadores', 'Indicadores CoE') + item('#/admin/migracao', 'Migração Sydle') : '') +
       '</nav><div class="side-foot">' +
       '<div class="quota"><small>Análises com IA hoje</small><b>' + (lim.ativo ? u.meu + ' de ' + lim.porAnalista + ' usadas' : u.meu + ' (sem limite)') + '</b>' +
       (lim.ativo ? '<div class="bar"><i style="width:' + pct + '%"></i></div>' : '') + '<small>Renova à meia-noite</small></div>' +
@@ -230,7 +232,7 @@
     [/^#\/login$/, viewLogin, null], [/^#\/setup$/, viewSetup, null], [/^#\/convite\/(.+)$/, viewConvite, null],
     [/^#\/nova$/, viewNova, 'user'], [/^#\/historico$/, viewHistorico, 'user'], [/^#\/resultado\/(\d+)$/, viewResultado, 'user'],
     [/^#\/admin\/padroes$/, viewPadroes, 'admin'], [/^#\/admin\/revisao$/, viewRevisao, 'admin'], [/^#\/admin\/conferencias$/, viewConferencias, 'admin'],
-    [/^#\/admin\/relatorios$/, viewRelatorios, 'admin'], [/^#\/admin\/migracao$/, viewMigracao, 'admin'], [/^#\/admin\/indicadores$/, viewIndicadores, 'admin'], [/^#\/admin\/uso$/, viewUso, 'admin'],
+    [/^#\/admin\/relatorios$/, viewRelatorios, 'admin'], [/^#\/admin\/migracao$/, viewMigracao, 'indicadores'], [/^#\/admin\/indicadores$/, viewIndicadores, 'indicadores'], [/^#\/admin\/uso$/, viewUso, 'admin'],
     [/^#\/admin\/avaliacoes$/, viewAvaliacoes, 'admin'], [/^#\/admin\/orientacoes$/, viewOrientacoes, 'admin']
   ];
   async function render() {
@@ -242,6 +244,7 @@
         if (rotas[i][2]) {
           try { await carregarMe(); } catch (e) { if (!S.me) return; }
           if (rotas[i][2] === 'admin' && S.me.user.role !== 'admin') { go('#/nova'); return; }
+          if (rotas[i][2] === 'indicadores' && S.me.user.role !== 'admin' && Number(S.me.user.ver_indicadores) !== 1) { go('#/nova'); return; }
         }
         await rotas[i][1](m[1]);
         window.scrollTo(0, 0);
@@ -1597,11 +1600,12 @@
       '<label class="f" style="flex:1 1 240px">E-mail<input type="email" id="ne" required placeholder="nome@vitru.com.br"></label>' +
       '<label class="f" style="flex:0 1 160px">Perfil<select id="np"><option value="analista">Analista</option><option value="admin">Admin CoE</option></select></label>' +
       '<button class="btn primary" type="submit">Criar e gerar link de convite</button></form><div id="linkbox"></div>' +
-      '<div class="tbl-wrap"><table class="tbl" style="min-width:960px"><thead><tr><th>Nome</th><th>E-mail</th><th>Perfil</th><th>Hoje</th><th>No mês</th><th>Situação</th><th>Ações</th></tr></thead><tbody>' +
+      '<div class="tbl-wrap"><table class="tbl" style="min-width:960px"><thead><tr><th>Nome</th><th>E-mail</th><th>Perfil</th><th title="Pode ver Indicadores CoE e Migração Sydle sem ser admin">Indicadores</th><th>Hoje</th><th>No mês</th><th>Situação</th><th>Ações</th></tr></thead><tbody>' +
       users.map(function (u) {
         var sit = u.status === 'ativo' ? st('ativo', 'Ativo') : u.status === 'convite' ? st('convite', 'Convite pendente') : st('inativo', 'Desativado');
         var eu = u.id === S.me.user.id;
         return '<tr><td><b>' + h(u.name) + '</b></td><td>' + h(u.email) + '</td><td><select data-role="' + u.id + '"' + (eu ? ' disabled' : '') + ' aria-label="Perfil">' + opt('analista', 'Analista', u.role) + opt('admin', 'Admin CoE', u.role) + '</select></td>' +
+          '<td><input type="checkbox" data-ind="' + u.id + '"' + (u.role === 'admin' || Number(u.ver_indicadores) === 1 ? ' checked' : '') + (u.role === 'admin' ? ' disabled title="Admin já vê os indicadores"' : '') + ' aria-label="Pode ver os indicadores"></td>' +
           '<td>' + u.hoje + (cfg.limits_enabled ? ' de ' + cfg.limit_user : '') + '</td><td>' + u.mes + '</td><td>' + sit + '</td><td><div class="row">' +
           (u.status !== 'inativo' ? '<button class="btn sm" data-inv="' + u.id + '" data-nome="' + h(u.name) + '">' + (u.status === 'convite' ? 'Novo link de convite' : 'Gerar link de senha') + '</button>' : '') +
           (eu ? '' : u.status === 'inativo' ? '<button class="btn sm" data-react="' + u.id + '">Reativar</button>' : '<button class="btn sm danger" data-off="' + u.id + '" data-nome="' + h(u.name) + '">Desativar</button>') + '</div></td></tr>';
@@ -1639,6 +1643,7 @@
       if (!confirm('Desativar ' + b.getAttribute('data-nome') + '? A pessoa perde o acesso na hora.')) return;
       try { await api('/api/users/' + b.getAttribute('data-off'), { method: 'PATCH', body: { status: 'inativo' } }); viewUso(); } catch (e) { toast(e.message); } }); });
     $$('[data-react]').forEach(function (b) { b.addEventListener('click', async function () { try { await api('/api/users/' + b.getAttribute('data-react'), { method: 'PATCH', body: { status: 'reativar' } }); viewUso(); } catch (e) { toast(e.message); } }); });
+    $$('[data-ind]').forEach(function (c) { c.addEventListener('change', async function () { try { await api('/api/users/' + c.getAttribute('data-ind'), { method: 'PATCH', body: { ver_indicadores: c.checked } }); toast(c.checked ? 'Acesso aos indicadores liberado.' : 'Acesso aos indicadores removido.'); } catch (e) { c.checked = !c.checked; toast(e.message); } }); });
     $$('[data-role]').forEach(function (s) { s.addEventListener('change', async function () { try { await api('/api/users/' + s.getAttribute('data-role'), { method: 'PATCH', body: { role: s.value } }); toast('Perfil atualizado.'); } catch (e) { toast(e.message); } }); });
   }
 

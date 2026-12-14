@@ -78,6 +78,9 @@ async function garantirEsquema(env) {
     if (!tem.has(nome)) await env.DB.prepare(`ALTER TABLE evaluations ADD COLUMN ${nome} ${tipo}`).run();
   }
   await env.DB.prepare(SQL_MIGRACAO).run(); // indicadores da migracao Sydle (migracao.js)
+  // Acesso as telas de indicadores sem ser admin (pedido da Fernanda, 14/12): o admin marca por pessoa.
+  const { results: colU } = await env.DB.prepare('PRAGMA table_info(users)').all();
+  if (!colU.some((c) => c.name === 'ver_indicadores')) await env.DB.prepare('ALTER TABLE users ADD COLUMN ver_indicadores INTEGER NOT NULL DEFAULT 0').run();
   esquemaOk = true;
 }
 
@@ -154,7 +157,7 @@ async function usuarioDaSessao(req, env) {
   if (!t) return null;
   const h = await sha256(t);
   const u = await env.DB.prepare(
-    `SELECT u.id, u.name, u.email, u.role, u.status FROM sessions s JOIN users u ON u.id = s.user_id
+    `SELECT u.id, u.name, u.email, u.role, u.status, u.ver_indicadores FROM sessions s JOIN users u ON u.id = s.user_id
      WHERE s.token_hash = ? AND s.expires_at > ?`).bind(h, agora()).first();
   if (!u || u.status !== 'ativo') return null;
   return u;
@@ -326,7 +329,7 @@ rota('POST', '/api/invite/:token', null, async (c) => {
 rota('GET', '/api/users', 'admin', async (c) => {
   const d = diaBR(), mes = d.slice(0, 7);
   const { results } = await c.env.DB.prepare(
-    `SELECT u.id, u.name, u.email, u.role, u.status, u.created_at,
+    `SELECT u.id, u.name, u.email, u.role, u.status, u.created_at, u.ver_indicadores,
        COALESCE((SELECT count FROM usage WHERE user_id = u.id AND day = ?), 0) AS hoje,
        COALESCE((SELECT SUM(count) FROM usage WHERE user_id = u.id AND substr(day,1,7) = ?), 0) AS mes,
        (SELECT MAX(expires_at) FROM invites WHERE user_id = u.id AND used = 0) AS convite_ate
@@ -357,6 +360,7 @@ rota('PATCH', '/api/users/:id', 'admin', async (c) => {
   if (!u) throw new HttpError(404, 'Usuário não encontrado.');
   if (id === c.user.id && (b.role === 'analista' || b.status === 'inativo')) throw new HttpError(400, 'Você não pode remover o próprio acesso de administrador.');
   if (b.role && ['admin', 'analista'].includes(b.role)) await c.env.DB.prepare('UPDATE users SET role = ? WHERE id = ?').bind(b.role, id).run();
+  if (typeof b.ver_indicadores === 'boolean') await c.env.DB.prepare('UPDATE users SET ver_indicadores = ? WHERE id = ?').bind(b.ver_indicadores ? 1 : 0, id).run();
   if (b.status === 'inativo') {
     await c.env.DB.batch([
       c.env.DB.prepare("UPDATE users SET status = 'inativo' WHERE id = ?").bind(id),
@@ -908,6 +912,11 @@ rota('GET', '/api/admin/backup', 'admin', async (c) => {
   });
 });
 
+/** Admin do CoE ou pessoa liberada pelo admin na tela de usuários (coluna Indicadores). */
+export function podeVerIndicadores(u) {
+  return !!u && (u.role === 'admin' || Number(u.ver_indicadores) === 1);
+}
+
 /* ------------------------------ despacho ------------------------------ */
 export default {
   async fetch(req, env) {
@@ -932,6 +941,7 @@ export default {
           c.user = await usuarioDaSessao(req, env);
           if (!c.user) throw new HttpError(401, 'Sessão expirada. Entre novamente.');
           if (r.papel === 'admin' && c.user.role !== 'admin') throw new HttpError(403, 'Acesso restrito ao CoE.');
+          if (r.papel === 'indicadores' && !podeVerIndicadores(c.user)) throw new HttpError(403, 'Acesso aos indicadores não liberado. Peça a um admin do CoE.');
         }
         return await r.fn(c);
       }
