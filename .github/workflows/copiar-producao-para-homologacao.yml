@@ -1,0 +1,60 @@
+name: Copiar dados de producao para homologacao
+# Le o banco de PRODUCAO (somente leitura) e SUBSTITUI os dados do banco de HOMOLOGACAO.
+# Copia: users (com hash de senha), manual_versions, evaluations, usage, config, config_log.
+# Nao copia: sessions e invites (em homologacao todos precisam entrar de novo).
+# O repositorio e publico: este workflow nunca imprime dados, so contagens.
+on:
+  workflow_dispatch:
+    inputs:
+      confirmar:
+        description: 'Digite COPIAR para substituir os dados de HOMOLOGACAO pelos de producao'
+        required: true
+jobs:
+  copiar:
+    if: inputs.confirmar == 'COPIAR'
+    runs-on: ubuntu-latest
+    concurrency: copiar-prod-homolog
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      ORIGEM: coe-autoavaliacao            # producao (somente leitura)
+      DESTINO: coe-autoavaliacao-homolog   # homologacao (sera sobrescrito)
+      TABELAS: users manual_versions evaluations usage config config_log
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Exportar producao (somente leitura)
+        run: |
+          npx --yes wrangler@4 d1 export "$ORIGEM" --remote --output=/tmp/prod.sql > /tmp/export.log 2>&1 \
+            || { grep -viE 'insert into' /tmp/export.log | tail -20; exit 1; }
+          echo "Exportacao concluida."
+
+      - name: Montar copia local e gerar SQL de homologacao
+        run: |
+          sudo apt-get install -y -qq sqlite3 > /dev/null
+          sqlite3 /tmp/prod.db < /tmp/prod.sql 2> /tmp/load.err || true
+          {
+            echo "DELETE FROM sessions;"
+            echo "DELETE FROM invites;"
+            for t in $TABELAS; do echo "DELETE FROM $t;"; done
+            for t in $TABELAS; do sqlite3 -header /tmp/prod.db ".mode insert $t" "SELECT * FROM $t;"; done
+          } > /tmp/homolog.sql
+          echo "Linhas a copiar:"
+          for t in $TABELAS; do echo "  $t: $(sqlite3 /tmp/prod.db "SELECT COUNT(*) FROM $t;")"; done
+
+      - name: Gravar em homologacao
+        run: |
+          test "$DESTINO" = "coe-autoavaliacao-homolog" || { echo "Destino invalido"; exit 1; }
+          npx --yes wrangler@4 d1 execute "$DESTINO" --env homolog --remote --yes --file=/tmp/homolog.sql > /tmp/import.log 2>&1 \
+            || { grep -viE 'insert into' /tmp/import.log | tail -20; exit 1; }
+          echo "Importacao concluida."
+
+      - name: Conferir contagens em homologacao
+        run: |
+          npx --yes wrangler@4 d1 execute "$DESTINO" --env homolog --remote --json --command \
+            "SELECT (SELECT COUNT(*) FROM users) users, (SELECT COUNT(*) FROM manual_versions) manual_versions, (SELECT COUNT(*) FROM evaluations) evaluations, (SELECT COUNT(*) FROM usage) usage, (SELECT COUNT(*) FROM config) config, (SELECT COUNT(*) FROM config_log) config_log" \
+            2>/dev/null | grep -E '"(users|manual_versions|evaluations|usage|config|config_log)"'
+
+      - name: Limpar arquivos
+        if: always()
+        run: rm -f /tmp/prod.sql /tmp/prod.db /tmp/homolog.sql /tmp/*.log /tmp/*.err
