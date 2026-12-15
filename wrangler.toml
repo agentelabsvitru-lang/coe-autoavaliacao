@@ -1,20 +1,23 @@
 # App de Autoavaliacao CoE Zeev - configuracao do Cloudflare Workers
+# Ambientes:
+#   PRODUCAO   -> bloco principal (sem --env)   -> branch main
+#   HOMOLOGACAO -> bloco [env.homolog]           -> branch homolog
+# Bancos e KV sao SEPARADOS: nada feito em homologacao altera os dados de producao.
+
 name = "coe-autoavaliacao"
 main = "src/worker.js"
 compatibility_date = "2026-11-01"
 
-# Telas do app (pasta public). Pedidos para /api/* que nao sao arquivos vao para o worker.
+# ===================== PRODUCAO (nao alterar os IDs) =====================
 [assets]
 directory = "./public"
 binding = "ASSETS"
 
-# Banco de dados D1 (Parte 2 do guia): cole o Database ID abaixo
 [[d1_databases]]
 binding = "DB"
 database_name = "coe-autoavaliacao"
 database_id = "cf8b0b76-32cb-4460-a9a2-1931de5e0815"
 
-# Armazenamento KV dos prints e logos (Parte 2 do guia): cole o ID abaixo
 [[kv_namespaces]]
 binding = "PRINTS"
 id = "e34ba77dc10a465aa31d9d9a2341a4c3"
@@ -22,6 +25,27 @@ id = "e34ba77dc10a465aa31d9d9a2341a4c3"
 [observability]
 enabled = true
 
-# Segredos (NAO ficam neste arquivo; gravar no painel em Settings > Variables and Secrets):
-#   OPENROUTER_API_KEY  chave da IA (OpenRouter ou outro provedor configurado no app)
+# ===================== HOMOLOGACAO =====================
+# Publica como worker separado: coe-autoavaliacao-homolog.<subdominio>.workers.dev
+[env.homolog]
+name = "coe-autoavaliacao-homolog"
+
+[env.homolog.assets]
+directory = "./public"
+binding = "ASSETS"
+
+[[env.homolog.d1_databases]]
+binding = "DB"
+database_name = "coe-autoavaliacao-homolog"
+database_id = "67236f86-8e2d-4b28-8a28-0282b23e5dea"
+
+[[env.homolog.kv_namespaces]]
+binding = "PRINTS"
+id = "71ebc1ca3dbe4114856284c7600d970d"
+
+[env.homolog.observability]
+enabled = true
+
+# Segredos (NAO ficam neste arquivo; gravar no painel de CADA worker em Settings > Variables and Secrets):
+#   OPENROUTER_API_KEY  chave da IA
 #   BOOTSTRAP_TOKEN     senha temporaria para criar o primeiro administrador em /setup
