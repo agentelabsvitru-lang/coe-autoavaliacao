@@ -1,14 +1,27 @@
 name: Publicar no Cloudflare
 on:
   push:
-    branches: [main]
+    branches: [main, homolog]
   workflow_dispatch:
 jobs:
   deploy:
     runs-on: ubuntu-latest
+    # Evita dois deploys simultaneos no mesmo ambiente
+    concurrency: deploy-${{ github.ref_name }}
     steps:
       - uses: actions/checkout@v4
-      - uses: cloudflare/wrangler-action@v3
+
+      - name: Publicar em PRODUCAO (branch main)
+        if: github.ref_name == 'main'
+        uses: cloudflare/wrangler-action@v3
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+
+      - name: Publicar em HOMOLOGACAO (branch homolog)
+        if: github.ref_name == 'homolog'
+        uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          environment: homolog
