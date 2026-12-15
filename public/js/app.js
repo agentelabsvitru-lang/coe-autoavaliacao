@@ -1060,7 +1060,8 @@
     }
     $app.innerHTML = layout('#/admin/indicadores',
       '<div class="head"><div><h1>Indicadores CoE</h1><p class="lead">Indicadores prioritários da V3: ' + medidos + ' de ' + r.cartoes.length +
-      ' já medidos. Detalhe da migração em <a href="#/admin/migracao">Migração Sydle</a> e das autoavaliações no Painel gráfico de <a href="#/admin/relatorios">Relatórios</a>.</p></div></div>' +
+      ' já medidos. Detalhe da migração em <a href="#/admin/migracao">Migração Sydle</a>' +
+      (S.me.user.role === 'admin' ? ' e das autoavaliações no Painel gráfico de <a href="#/admin/relatorios">Relatórios</a>' : '') + '.</p></div></div>' +
       frentes.map(function (f) {
         return '<section class="card"><h2>' + h(f) + '</h2><div class="grid g3">' + r.cartoes.filter(function (c) { return c.frente === f; }).map(card).join('') + '</div></section>';
       }).join(''));
