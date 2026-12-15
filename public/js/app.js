@@ -232,7 +232,7 @@
     [/^#\/login$/, viewLogin, null], [/^#\/setup$/, viewSetup, null], [/^#\/convite\/(.+)$/, viewConvite, null],
     [/^#\/nova$/, viewNova, 'user'], [/^#\/historico$/, viewHistorico, 'user'], [/^#\/resultado\/(\d+)$/, viewResultado, 'user'],
     [/^#\/admin\/padroes$/, viewPadroes, 'admin'], [/^#\/admin\/revisao$/, viewRevisao, 'admin'], [/^#\/admin\/conferencias$/, viewConferencias, 'admin'],
-    [/^#\/admin\/relatorios$/, viewRelatorios, 'admin'], [/^#\/admin\/migracao$/, viewMigracao, 'indicadores'], [/^#\/admin\/indicadores$/, viewIndicadores, 'indicadores'], [/^#\/admin\/uso$/, viewUso, 'admin'],
+    [/^#\/admin\/relatorios$/, viewRelatorios, 'admin'], [/^#\/admin\/migracao$/, viewMigracao, 'indicadores'], [/^#\/admin\/indicadores(?:\/([A-Z]\d\d))?$/, viewIndicadores, 'indicadores'], [/^#\/admin\/uso$/, viewUso, 'admin'],
     [/^#\/admin\/avaliacoes$/, viewAvaliacoes, 'admin'], [/^#\/admin\/orientacoes$/, viewOrientacoes, 'admin']
   ];
   async function render() {
@@ -1046,27 +1046,9 @@
   }
 
   /* ------------------------------ admin: indicadores CoE (V3) ------------------------------ */
-  var SIT_IND = { medido: ['Medido', 'var(--ok, #2e8b6a)'], a_implementar: ['A implementar', 'var(--warn, #d9822b)'],
-    falta_dado: ['Falta dado', 'var(--warn, #d9822b)'], fora: ['Fora do Labs', 'var(--muted)'] };
-  async function viewIndicadores() {
-    var r = await api('/api/indicadores-coe');
-    var frentes = [];
-    r.cartoes.forEach(function (c) { if (frentes.indexOf(c.frente) < 0) frentes.push(c.frente); });
-    var medidos = r.cartoes.filter(function (c) { return c.situacao === 'medido'; }).length;
-    function card(c) {
-      var s = SIT_IND[c.situacao] || [c.situacao, 'var(--muted)'];
-      return '<div class="tile"><span>' + h(c.indicador) + '</span><b>' + h(c.valor) + '</b><small>' + h(c.detalhe) + '</small>' +
-        '<small style="margin-top:6px"><b style="font-size:12px;color:' + s[1] + '">' + s[0] + '</b> · ' + h(c.fonte) + '</small></div>';
-    }
-    $app.innerHTML = layout('#/admin/indicadores',
-      '<div class="head"><div><h1>Indicadores CoE</h1><p class="lead">Indicadores prioritários da V3: ' + medidos + ' de ' + r.cartoes.length +
-      ' já medidos. Detalhe da migração em <a href="#/admin/migracao">Migração Sydle</a>' +
-      (S.me.user.role === 'admin' ? ' e das autoavaliações no Painel gráfico de <a href="#/admin/relatorios">Relatórios</a>' : '') + '.</p></div></div>' +
-      frentes.map(function (f) {
-        return '<section class="card"><h2>' + h(f) + '</h2><div class="grid g3">' + r.cartoes.filter(function (c) { return c.frente === f; }).map(card).join('') + '</div></section>';
-      }).join(''));
-    bindLayout();
-  }
+  // Dashboard e página de detalhe em js/indicadores.js (padrão do protótipo V4 da Mel, 15/12); aqui só a ponte.
+  window.CoeApp = { h: h, api: api, layout: layout, bindLayout: bindLayout, dataBR: dataBR, app: $app };
+  async function viewIndicadores(id) { await window.CoeIndicadores.ver(id); }
 
   /* ------------------------------ admin: migracao Sydle ------------------------------ */
   // Indicadores da migracao, enviados 1x por dia pelo robo que exporta o Excel do Lovable (so numeros).

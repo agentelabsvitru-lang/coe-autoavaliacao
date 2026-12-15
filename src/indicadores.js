@@ -5,6 +5,8 @@
 // As regras seguem o Painel gráfico da Fernanda (GET /api/reports/painel), para os números baterem com o dela:
 // processo = nome (sem maiúsculas e espaços nas pontas) + código do app; última rodada = maior id.
 
+import { FICHAS } from './indicadores-fichas.js';
+
 const DECIDIDO = ['aprovado', 'aprovado_ressalva', 'devolvido'];
 const APROVADO = ['aprovado', 'aprovado_ressalva'];
 const pct = (a, b) => (b ? Math.round((100 * a) / b) : null);
@@ -102,6 +104,36 @@ const fmt = (n) => (n === null || n === undefined ? 'sem dados' : `${n}%`);
  * situacao: medido | a_implementar | falta_dado | fora (depende de sistema fora do Labs e do Lovable).
  */
 export function cartoesV3(coe, migracao) { // coe = indicadoresDoCoe(avaliacoes, migracao?.as_is)
+  return comBase(cartoesSimples(coe, migracao), coe, migracao);
+}
+
+/** Ids na ordem da planilha V3: G = governança, M = migração, Q = qualidade, O = observabilidade. */
+export const IDS = ['G01', 'G02', 'M01', 'M02', 'M03', 'Q01', 'Q02', 'Q03', 'O01', 'O02', 'O03'];
+
+/**
+ * Acrescenta a cada cartão o id, a base do cálculo (num ÷ den e o percentual como número, null quando não há) e a
+ * ficha técnica, para o dashboard e a página de detalhe. Os textos dos cartões continuam os mesmos.
+ */
+function comBase(cartoes, coe, m) {
+  const s = coe.simplificacao;
+  const base = {
+    G01: [coe.certificadas.certificados, coe.certificadas.enviados, coe.certificadas.pct],
+    G02: [coe.conformes.conformes, coe.conformes.decididas, coe.conformes.pct],
+    M01: m ? [m.migrados, m.escopo, m.pct_migrados] : [null, null, null],
+    M02: m ? [m.impedidos, m.escopo, pct(m.impedidos, m.escopo)] : [null, null, null],
+    M03: m ? [m.prazo.no_prazo, m.prazo.com_prevista_e_real, pct(m.prazo.no_prazo, m.prazo.com_prevista_e_real)] : [null, null, null],
+    Q01: s.casados ? [s.asIs - s.toBe, s.asIs, s.pct] : [coe.toBe.certificadosComContagem, coe.toBe.certificados, null],
+    Q02: s.casados ? [null, null, s.manuais] : [null, null, null],
+    Q03: [coe.qualidade.analistas.reduce((t, a) => t + a.aprovados, 0), coe.qualidade.processos, coe.qualidade.pct],
+  };
+  return cartoes.map((c, i) => {
+    const id = IDS[i];
+    const [num, den, p] = base[id] || [null, null, null];
+    return { id, ...c, num, den, pct: p ?? null, ficha: FICHAS[id] };
+  });
+}
+
+function cartoesSimples(coe, migracao) {
   const m = migracao;
   const semMig = 'aguardando o primeiro envio do robô';
   return [
