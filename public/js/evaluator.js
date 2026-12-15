@@ -493,6 +493,8 @@
   function summary(P) {
     var s = {};
     if (P.xls) {
+      // contagem do TO-BE para os indicadores de simplificação do CoE (V3, 11/12/2026)
+      s.atividades = { humanas: P.xls.tasks.length, script: (P.xls.scriptTasks || []).length, servico: (P.xls.serviceTasks || []).length, regra: (P.xls.ruleTasks || []).length };
       s.xls = P.xls.tasks.length + ' tarefas humanas, ' + P.xls.fields.length + ' campos, ' + P.xls.timers.length + ' temporizadores, ' + P.xls.messages.length + ' eventos de e-mail';
     }
     if (P.diagram) {
