@@ -6,7 +6,7 @@
  * (regras em migracao-regras.js). Uma linha por dia; reenvio do mesmo dia substitui.
  * ===================================================================== */
 import { chaveConfere, diaEmBrasilia, diaValido, TAMANHO_MAXIMO, validarContagens } from './migracao-regras.js';
-import { cartoesV3, indicadoresDoCoe } from './indicadores.js';
+import { indicadoresDoCoe, respostaIndicadores } from './indicadores.js';
 
 export const SQL_TABELA = `CREATE TABLE IF NOT EXISTS migracao_contagens (
   dia TEXT PRIMARY KEY, recebido_em TEXT NOT NULL, dados TEXT NOT NULL CHECK (json_valid(dados)))`;
@@ -50,6 +50,6 @@ export function registrarMigracao(rota, { json, HttpError }) {
     const migracao0 = ult ? JSON.parse(ult.dados) : null;
     const coe = indicadoresDoCoe(results, (migracao0 && migracao0.as_is) || []);
     const migracao = ult ? { dia: ult.dia, ...migracao0 } : null;
-    return json({ cartoes: cartoesV3(coe, migracao), analistas: coe.qualidade.analistas, migracaoDia: migracao && migracao.dia });
+    return json(respostaIndicadores(coe, migracao, c.user.role === 'admin'));
   });
 }
