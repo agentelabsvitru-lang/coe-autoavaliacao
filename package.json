@@ -4,6 +4,6 @@
   "private": true,
   "type": "module",
   "description": "App de Autoavaliação CoE Zeev - Vitru",
-  "scripts": { "deploy": "wrangler deploy", "test": "node --test tests/" },
+  "scripts": { "deploy": "wrangler deploy", "test": "node --test" },
   "devDependencies": { "wrangler": "^4.0.0" }
 }
