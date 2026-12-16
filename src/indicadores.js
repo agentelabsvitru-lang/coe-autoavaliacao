@@ -1,6 +1,6 @@
 // Indicadores do CoE (aba V3 aprovada pela Mel em 11/12/2026): cálculo a partir das autoavaliações do Labs
 // (tabela evaluations) e das contagens da migração (migracao_contagens). Funções puras: testes em
-// ../tests/indicadores.test.mjs. De-para completo: docs/projeto/coe-indicadores-de-para.md.
+// ../tests/indicadores.test.mjs (npm test).
 //
 // As regras seguem o Painel gráfico da Fernanda (GET /api/reports/painel), para os números baterem com o dela:
 // processo = nome (sem maiúsculas e espaços nas pontas) + código do app; última rodada = maior id.
@@ -117,10 +117,8 @@ export function respostaIndicadores(coe, migracao, admin) {
   return r;
 }
 
-/** Ids na ordem da planilha V3: G = governança, M = migração, Q = qualidade, O = observabilidade. Cada cartão leva o seu id. */
-export const IDS = ['G01', 'G02', 'M01', 'M02', 'M03', 'Q01', 'Q02', 'Q03', 'O01', 'O02', 'O03'];
-
 /**
+ * Ids na ordem da planilha V3 (G = governança, M = migração, Q = qualidade, O = observabilidade), dados em cada cartao().
  * Acrescenta a cada cartão o id, a base do cálculo (num ÷ den e o percentual como número, null quando não há) e a
  * ficha técnica, para o dashboard e a página de detalhe. Os textos dos cartões continuam os mesmos.
  */

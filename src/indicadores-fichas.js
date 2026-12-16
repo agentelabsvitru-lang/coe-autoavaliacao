@@ -37,18 +37,18 @@ export const FICHAS = {
     proximo: 'O mesmo da simplificação do processo.',
   },
   Q03: {
-    calculo: 'Processos aprovados na primeira validação do CoE ÷ processos com a primeira validação concluída, por analista e no total.',
+    calculo: 'Processos aprovados na primeira validação do CoE ÷ processos com a primeira validação concluída, no total e por analista (a lista por analista aparece só para admin).',
     limitacoes: 'Considera a primeira rodada enviada por analista e processo; rodadas em rascunho não contam.',
     proximo: 'Acompanhar a evolução mês a mês por analista.',
   },
   O01: {
     calculo: 'Chamados do aplicativo Fluxo Zeev - Falhas: tempo da abertura até a conclusão, comparado com o SLA da prioridade.',
-    limitacoes: 'Ainda não extraído. A API do Zeev passou a responder em 15/12.',
+    limitacoes: 'Ainda não extraído. O acesso à API do Zeev foi testado em 15/12.',
     proximo: 'Extração diária pela API do Zeev, junto com o envio do robô.',
   },
   O02: {
     calculo: 'Tarefa Avaliar atendimento do chamado no Zeev: respostas de "Demanda solucionada?" e a nota da avaliação.',
-    limitacoes: 'Ainda não extraído. A API do Zeev passou a responder em 15/12.',
+    limitacoes: 'Ainda não extraído. O acesso à API do Zeev foi testado em 15/12.',
     proximo: 'Extração diária pela API do Zeev, junto com o envio do robô.',
   },
   O03: {
