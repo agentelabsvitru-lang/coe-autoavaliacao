@@ -198,6 +198,7 @@
     var pct = lim.ativo && lim.porAnalista ? Math.min(100, Math.round(u.meu / lim.porAnalista * 100)) : 0;
     function item(href, txt) { return '<a href="' + href + '" class="' + (ativo === href ? 'active' : '') + '">' + txt + '</a>'; }
     var admin = me.user.role === 'admin';
+    var soIndicadores = !admin && Number(me.user.ver_indicadores) === 1; // liberado pelo admin, sem ser admin
     return '<div class="shell"><aside class="side">' +
       '<div class="brand brand-logo"><img src="/coe-logo-horizontal-negativo.svg" alt="CoE · Centro de Excelência · Governança de Processos Vitru"><small>Autoavaliação Zeev</small></div>' +
       '<nav class="nav" aria-label="Menu principal"><span class="nav-title">Analista</span>' +
@@ -205,7 +206,8 @@
       (admin ? '<span class="nav-title sep">Administração CoE</span>' +
         item('#/admin/avaliacoes', 'Avaliações recebidas' + (me.pendentesCoe ? ' <span class="badge">' + me.pendentesCoe + '</span>' : '')) +
         item('#/admin/padroes', 'Padrões do manual') + item('#/admin/orientacoes', 'Orientações à IA') +
-        item('#/admin/conferencias', 'Conferências automáticas') + item('#/admin/relatorios', 'Relatórios') + item('#/admin/uso', 'IA, uso e limites') : '') +
+        item('#/admin/conferencias', 'Conferências automáticas') + item('#/admin/indicadores', 'Indicadores CoE') + item('#/admin/relatorios', 'Relatórios') + item('#/admin/migracao', 'Migração Sydle') + item('#/admin/uso', 'IA, uso e limites') : '') +
+      (soIndicadores ? '<span class="nav-title sep">Indicadores</span>' + item('#/admin/indicadores', 'Indicadores CoE') + item('#/admin/migracao', 'Migração Sydle') : '') +
       '</nav><div class="side-foot">' +
       '<div class="quota"><small>Análises com IA hoje</small><b>' + (lim.ativo ? u.meu + ' de ' + lim.porAnalista + ' usadas' : u.meu + ' (sem limite)') + '</b>' +
       (lim.ativo ? '<div class="bar"><i style="width:' + pct + '%"></i></div>' : '') + '<small>Renova à meia-noite</small></div>' +
@@ -230,7 +232,7 @@
     [/^#\/login$/, viewLogin, null], [/^#\/setup$/, viewSetup, null], [/^#\/convite\/(.+)$/, viewConvite, null],
     [/^#\/nova$/, viewNova, 'user'], [/^#\/historico$/, viewHistorico, 'user'], [/^#\/resultado\/(\d+)$/, viewResultado, 'user'],
     [/^#\/admin\/padroes$/, viewPadroes, 'admin'], [/^#\/admin\/revisao$/, viewRevisao, 'admin'], [/^#\/admin\/conferencias$/, viewConferencias, 'admin'],
-    [/^#\/admin\/relatorios$/, viewRelatorios, 'admin'], [/^#\/admin\/uso$/, viewUso, 'admin'],
+    [/^#\/admin\/relatorios$/, viewRelatorios, 'admin'], [/^#\/admin\/migracao$/, viewMigracao, 'indicadores'], [/^#\/admin\/indicadores(?:\/([A-Z]\d\d))?$/, viewIndicadores, 'indicadores'], [/^#\/admin\/uso$/, viewUso, 'admin'],
     [/^#\/admin\/avaliacoes$/, viewAvaliacoes, 'admin'], [/^#\/admin\/orientacoes$/, viewOrientacoes, 'admin']
   ];
   async function render() {
@@ -242,6 +244,7 @@
         if (rotas[i][2]) {
           try { await carregarMe(); } catch (e) { if (!S.me) return; }
           if (rotas[i][2] === 'admin' && S.me.user.role !== 'admin') { go('#/nova'); return; }
+          if (rotas[i][2] === 'indicadores' && S.me.user.role !== 'admin' && Number(S.me.user.ver_indicadores) !== 1) { go('#/nova'); return; }
         }
         await rotas[i][1](m[1]);
         window.scrollTo(0, 0);
@@ -1042,6 +1045,59 @@
     });
   }
 
+  /* ------------------------------ admin: indicadores CoE (V3) ------------------------------ */
+  // Dashboard e página de detalhe em js/indicadores.js (padrão do protótipo V4 da Mel, 15/12); aqui só a ponte.
+  window.CoeApp = { h: h, api: api, layout: layout, bindLayout: bindLayout, dataBR: dataBR, app: $app };
+  async function viewIndicadores(id) { await window.CoeIndicadores.ver(id); }
+
+  /* ------------------------------ admin: migracao Sydle ------------------------------ */
+  // Indicadores da migracao, enviados 1x por dia pelo robo que exporta o Excel do Lovable (so numeros).
+  function barrasMig(mapa, cor) {
+    var pares = Object.keys(mapa).map(function (k) { return [k, mapa[k]]; }).sort(function (x, y) { return y[1] - x[1]; });
+    var max = Math.max.apply(null, [1].concat(pares.map(function (p) { return p[1]; })));
+    return pares.map(function (p) {
+      return '<div style="display:grid;grid-template-columns:minmax(120px,42%) 1fr 36px;gap:8px;align-items:center;font-size:13px">' +
+        '<span>' + h(p[0]) + '</span><div class="bar"><i style="width:' + Math.round(100 * p[1] / max) + '%;background:' + cor + '"></i></div>' +
+        '<b style="text-align:right">' + p[1] + '</b></div>';
+    }).join('');
+  }
+  function evolucaoMig(dias) {
+    var pts = dias.slice().reverse();
+    if (pts.length < 2) return '<p class="small muted">A linha aparece a partir do segundo dia de envio.</p>';
+    var L = 600, A = 160, m = 28;
+    function x(i) { return m + i * (L - 2 * m) / (pts.length - 1); }
+    function y(v) { return A - m - v * (A - 2 * m) / 100; }
+    var ult = pts[pts.length - 1];
+    return '<svg viewBox="0 0 ' + L + ' ' + A + '" role="img" aria-label="% migrado de ' + pts[0].pct_migrados + '% para ' + ult.pct_migrados + '%">' +
+      '<polyline fill="none" stroke="var(--accent)" stroke-width="2.5" points="' + pts.map(function (p, i) { return x(i) + ',' + y(p.pct_migrados); }).join(' ') + '"/>' +
+      '<text x="' + x(0) + '" y="' + (y(pts[0].pct_migrados) - 8) + '" font-size="11" fill="currentColor">' + h(dataBR(pts[0].dia + 'T12:00:00Z')) + ': ' + pts[0].pct_migrados + '%</text>' +
+      '<text x="' + x(pts.length - 1) + '" y="' + (y(ult.pct_migrados) - 8) + '" font-size="11" fill="currentColor" text-anchor="end">' + h(dataBR(ult.dia + 'T12:00:00Z')) + ': ' + ult.pct_migrados + '%</text></svg>';
+  }
+  function ondasMig(lista) {
+    var ondas = [], etapas = [], q = {};
+    lista.forEach(function (i) { if (ondas.indexOf(i.onda) < 0) ondas.push(i.onda); if (etapas.indexOf(i.etapa) < 0) etapas.push(i.etapa); q[i.etapa + '|' + i.onda] = i.qtd; });
+    ondas.sort(function (a, b) { return a.localeCompare(b, 'pt-BR', { numeric: true }); }); etapas.sort();
+    return '<table class="tbl"><thead><tr><th>Etapa</th>' + ondas.map(function (o) { return '<th>' + h(o) + '</th>'; }).join('') + '</tr></thead><tbody>' +
+      etapas.map(function (e) { return '<tr><td>' + h(e) + '</td>' + ondas.map(function (o) { return '<td>' + (q[e + '|' + o] || '') + '</td>'; }).join('') + '</tr>'; }).join('') + '</tbody></table>';
+  }
+  async function viewMigracao() {
+    var dias = (await api('/api/migracao/contagens?dias=60')).dias;
+    var c = dias[0];
+    function tile(t, v, s, cor) { return '<div class="tile"><span>' + t + '</span><b' + (cor ? ' style="color:' + cor + '"' : '') + '>' + v + '</b>' + (s ? '<small>' + s + '</small>' : '') + '</div>'; }
+    $app.innerHTML = layout('#/admin/migracao',
+      '<div class="head"><div><h1>Migração Sydle</h1><p class="lead">' + (c
+        ? 'Dados do Lovable de ' + h(dataBR(c.dia + 'T12:00:00Z')) + ', atualizados uma vez por dia. ' + c.total + ' processos cadastrados, ' + c.cancelados + ' cancelados.'
+        : 'Ainda não chegou nenhum envio do robô.') + '</p></div></div>' +
+      (c ? '<div class="grid g4">' + tile('Processos no escopo', c.escopo) + tile('Migrados', c.migrados, c.pct_migrados + '% do escopo') +
+        tile('A migrar', c.a_migrar) + tile('Impedidos', c.impedidos, '', 'var(--bad)') + '</div>' +
+        '<div class="grid g2"><section class="card"><h2>Evolução do % migrado</h2>' + evolucaoMig(dias) + '</section>' +
+        '<section class="card"><h2>Concluídos no prazo</h2><p class="lead">' + c.prazo.no_prazo + ' de ' + c.prazo.com_prevista_e_real + '</p><p class="small muted">Entre os processos com data prevista e data real (' + c.prazo.com_data_prevista + ' têm data prevista).</p></section>' +
+        '<section class="card"><h2>Processos por etapa</h2>' + barrasMig(c.por_etapa, 'var(--accent)') + '</section>' +
+        '<section class="card"><h2>Impedidos por área</h2>' + barrasMig(c.impedidos_por_area, 'var(--bad)') + '</section></div>' +
+        '<section class="card flush"><div class="card-head"><h2>Etapa por onda</h2></div><div class="tbl-wrap">' + ondasMig(c.por_etapa_e_onda) + '</div></section>' : ''));
+    bindLayout();
+  }
+
   /* ------------------------------ admin: relatorios ------------------------------ */
   var TIPOS = {
     processos: { nome: 'Autoavaliações por processo', cols: [['process_name', 'Processo'], ['app_code', 'App'], ['analista', 'Analista'], ['round', 'Rodada'], ['created_at', 'Data'], ['manual_version', 'Manual'], ['b_open', 'Bloqueantes abertos'], ['r_open', 'Recomendados abertos'], ['confirm', 'A confirmar'], ['ready', 'Situação'], ['coe_status', 'Situação no CoE']] },
@@ -1527,11 +1583,12 @@
       '<label class="f" style="flex:1 1 240px">E-mail<input type="email" id="ne" required placeholder="nome@vitru.com.br"></label>' +
       '<label class="f" style="flex:0 1 160px">Perfil<select id="np"><option value="analista">Analista</option><option value="admin">Admin CoE</option></select></label>' +
       '<button class="btn primary" type="submit">Criar e gerar link de convite</button></form><div id="linkbox"></div>' +
-      '<div class="tbl-wrap"><table class="tbl" style="min-width:960px"><thead><tr><th>Nome</th><th>E-mail</th><th>Perfil</th><th>Hoje</th><th>No mês</th><th>Situação</th><th>Ações</th></tr></thead><tbody>' +
+      '<div class="tbl-wrap"><table class="tbl" style="min-width:960px"><thead><tr><th>Nome</th><th>E-mail</th><th>Perfil</th><th title="Pode ver Indicadores CoE e Migração Sydle sem ser admin">Indicadores</th><th>Hoje</th><th>No mês</th><th>Situação</th><th>Ações</th></tr></thead><tbody>' +
       users.map(function (u) {
         var sit = u.status === 'ativo' ? st('ativo', 'Ativo') : u.status === 'convite' ? st('convite', 'Convite pendente') : st('inativo', 'Desativado');
         var eu = u.id === S.me.user.id;
         return '<tr><td><b>' + h(u.name) + '</b></td><td>' + h(u.email) + '</td><td><select data-role="' + u.id + '"' + (eu ? ' disabled' : '') + ' aria-label="Perfil">' + opt('analista', 'Analista', u.role) + opt('admin', 'Admin CoE', u.role) + '</select></td>' +
+          '<td><input type="checkbox" data-ind="' + u.id + '"' + (u.role === 'admin' || Number(u.ver_indicadores) === 1 ? ' checked' : '') + (u.role === 'admin' ? ' disabled title="Admin já vê os indicadores"' : '') + ' aria-label="Pode ver os indicadores"></td>' +
           '<td>' + u.hoje + (cfg.limits_enabled ? ' de ' + cfg.limit_user : '') + '</td><td>' + u.mes + '</td><td>' + sit + '</td><td><div class="row">' +
           (u.status !== 'inativo' ? '<button class="btn sm" data-inv="' + u.id + '" data-nome="' + h(u.name) + '">' + (u.status === 'convite' ? 'Novo link de convite' : 'Gerar link de senha') + '</button>' : '') +
           (eu ? '' : u.status === 'inativo' ? '<button class="btn sm" data-react="' + u.id + '">Reativar</button>' : '<button class="btn sm danger" data-off="' + u.id + '" data-nome="' + h(u.name) + '">Desativar</button>') + '</div></td></tr>';
@@ -1569,6 +1626,7 @@
       if (!confirm('Desativar ' + b.getAttribute('data-nome') + '? A pessoa perde o acesso na hora.')) return;
       try { await api('/api/users/' + b.getAttribute('data-off'), { method: 'PATCH', body: { status: 'inativo' } }); viewUso(); } catch (e) { toast(e.message); } }); });
     $$('[data-react]').forEach(function (b) { b.addEventListener('click', async function () { try { await api('/api/users/' + b.getAttribute('data-react'), { method: 'PATCH', body: { status: 'reativar' } }); viewUso(); } catch (e) { toast(e.message); } }); });
+    $$('[data-ind]').forEach(function (c) { c.addEventListener('change', async function () { try { await api('/api/users/' + c.getAttribute('data-ind'), { method: 'PATCH', body: { ver_indicadores: c.checked } }); toast(c.checked ? 'Acesso aos indicadores liberado.' : 'Acesso aos indicadores removido.'); } catch (e) { c.checked = !c.checked; toast(e.message); } }); });
     $$('[data-role]').forEach(function (s) { s.addEventListener('change', async function () { try { await api('/api/users/' + s.getAttribute('data-role'), { method: 'PATCH', body: { role: s.value } }); toast('Perfil atualizado.'); } catch (e) { toast(e.message); } }); });
   }
 

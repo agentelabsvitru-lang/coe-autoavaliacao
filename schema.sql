@@ -83,3 +83,10 @@ CREATE TABLE IF NOT EXISTS config_log (
   user_id INTEGER,
   change TEXT NOT NULL
 );
+
+-- Indicadores da migracao Sydle (robo do Lovable). So numeros; o worker tambem cria se faltar (garantirEsquema).
+CREATE TABLE IF NOT EXISTS migracao_contagens (
+  dia TEXT PRIMARY KEY,                       -- AAAA-MM-DD, horario de Brasilia
+  recebido_em TEXT NOT NULL,
+  dados TEXT NOT NULL CHECK (json_valid(dados))
+);
